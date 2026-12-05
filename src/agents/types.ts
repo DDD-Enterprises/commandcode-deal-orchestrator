@@ -25,7 +25,7 @@ export const AgentsRefreshStateSchema = z.object({
   scope: z.enum(["project", "user"]),
   updatedAt: z.string(),
   liveCatalogInspected: z.boolean(),
-  selectedIds: z.record(z.string()),
+  selectedIds: z.record(z.string(), z.string()),
   notes: z.array(z.string()).default([]),
 });
 export type AgentsRefreshState = z.infer<typeof AgentsRefreshStateSchema>;

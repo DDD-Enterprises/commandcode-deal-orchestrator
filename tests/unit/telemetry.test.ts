@@ -1,19 +1,19 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TelemetryEventSchema } from "../../src/domain/telemetry.js";
 import { aggregateByModel, formatStats } from "../../src/telemetry/aggregate.js";
 import { appendTelemetry, readTelemetryEvents } from "../../src/telemetry/store.js";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
-const VITE_NODE_BIN = join(REPO_ROOT, "node_modules", ".bin", "vite-node");
-const STORE_MODULE = join(REPO_ROOT, "src", "telemetry", "store.ts");
+const TSC_BIN = join(REPO_ROOT, "node_modules", "typescript", "bin", "tsc");
 
 /**
- * Spawns a real, independent OS child process (via vite-node, so it can
- * import the actual TS source) that appends `count` telemetry records to
+ * Spawns a real, independent OS child process using the compiled telemetry
+ * store. Each process appends `count` telemetry records to
  * `path`, each tagged with a distinct runId so lost/duplicated/corrupted
  * records are detectable. This is deliberately a separate process (not a
  * Promise.all of in-process calls, and not a worker_thread) to exercise the
@@ -22,13 +22,14 @@ const STORE_MODULE = join(REPO_ROOT, "src", "telemetry", "store.ts");
  */
 function spawnConcurrentWriter(
   scratchDir: string,
+  storeUrl: string,
   path: string,
   workerId: number,
   count: number,
 ): Promise<void> {
   const scriptPath = join(scratchDir, `writer-${workerId}.mjs`);
   const script = `
-    import { appendTelemetry } from ${JSON.stringify(STORE_MODULE)};
+    import { appendTelemetry } from ${JSON.stringify(storeUrl)};
     const path = ${JSON.stringify(path)};
     for (let i = 0; i < ${count}; i++) {
       appendTelemetry(path, {
@@ -41,7 +42,7 @@ function spawnConcurrentWriter(
   `;
   writeFileSync(scriptPath, script, "utf8");
   return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(process.execPath, [VITE_NODE_BIN, scriptPath], {
+    const child: ChildProcess = spawn(process.execPath, [scriptPath], {
       cwd: REPO_ROOT,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -128,9 +129,22 @@ describe("telemetry", () => {
     const path = join(dir, "concurrent.jsonl");
     const workers = 6;
     const perWorker = 20;
-    await Promise.all(
-      Array.from({ length: workers }, (_, w) => spawnConcurrentWriter(dir, path, w, perWorker)),
-    );
+    const buildDir = mkdtempSync(join(REPO_ROOT, ".telemetry-test-"));
+    try {
+      execFileSync(process.execPath, [TSC_BIN, "-p", "tsconfig.build.json", "--outDir", buildDir], {
+        cwd: REPO_ROOT,
+      });
+      const storeUrl = pathToFileURL(join(buildDir, "telemetry", "store.js")).href;
+      const results = await Promise.allSettled(
+        Array.from({ length: workers }, (_, w) =>
+          spawnConcurrentWriter(dir, storeUrl, path, w, perWorker),
+        ),
+      );
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
+    } finally {
+      rmSync(buildDir, { recursive: true, force: true });
+    }
 
     const raw = readFileSync(path, "utf8");
     const lines = raw.split("\n").filter(Boolean);
