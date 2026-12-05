@@ -43,7 +43,7 @@ export type SuccessRateSmoothing = z.infer<typeof SuccessRateSmoothingSchema>;
  * literals in router/scorer.ts / router/select.ts (CCROUTE-001 defect 5).
  */
 export const ScoringConfigSchema = z.object({
-  successRateSmoothing: SuccessRateSmoothingSchema.default({}),
+  successRateSmoothing: SuccessRateSmoothingSchema.prefault({}),
   /** failureRate fallback for a model below telemetry.minObservationsForPenalty attempts. */
   defaultFailureRate: z.number().min(0).max(1).default(0.1),
   /** Hard cap applied to the observed failure rate so one catastrophic model can't blow up
@@ -106,7 +106,7 @@ export type ValidationCommandSpec = z.infer<typeof ValidationCommandSpecSchema>;
 
 export const ValidationConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  commands: z.array(ValidationCommandSpecSchema).default(DEFAULT_VALIDATION_COMMANDS),
+  commands: z.array(ValidationCommandSpecSchema).prefault(DEFAULT_VALIDATION_COMMANDS),
   timeoutMs: z.number().int().positive().default(300_000),
   maxOutputBytesPerCommand: z.number().int().positive().default(200_000),
 });
@@ -124,7 +124,7 @@ export const RoutingConfigSchema = z.object({
     capable: z.array(z.string()),
     frontier: z.array(z.string()),
   }),
-  task_classes: z.record(TaskClassSchema, TaskClassPolicySchema),
+  task_classes: z.partialRecord(TaskClassSchema, TaskClassPolicySchema),
   orchestration: z.object({
     maxPlannerRevisions: z.number().int().nonnegative().default(1),
     maxRepairs: z.number().int().nonnegative().default(1),
@@ -155,9 +155,9 @@ export const RoutingConfigSchema = z.object({
   defaultProfile: RoutingProfileSchema.default("balanced"),
   cmdPath: z.string().optional(),
   noFree: z.boolean().default(false),
-  scoring: ScoringConfigSchema.default({}),
-  pricing: PricingFreshnessConfigSchema.default({}),
-  validation: ValidationConfigSchema.default({}),
+  scoring: ScoringConfigSchema.prefault({}),
+  pricing: PricingFreshnessConfigSchema.prefault({}),
+  validation: ValidationConfigSchema.prefault({}),
 });
 export type RoutingConfig = z.infer<typeof RoutingConfigSchema>;
 

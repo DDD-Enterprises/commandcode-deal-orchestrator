@@ -30,6 +30,6 @@ export const TelemetryEventSchema = z.object({
   estimatedCostUsd: z.number().optional(),
   observedCostUsd: z.number().optional(),
   errorCode: z.string().optional(),
-  meta: z.record(z.unknown()).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
 });
 export type TelemetryEvent = z.infer<typeof TelemetryEventSchema>;

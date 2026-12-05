@@ -35,6 +35,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The grouped Vitest release requires Node 22. Use the pinned alternative on Node 20.
+      - name: Load Node 20-compatible test inputs
+        if: matrix.node == '20'
+        run: |
+          set -e
+          sha256sum --check .github/ci/node20/input.sha256
+          cp .github/ci/node20/package.json .github/ci/node20/package-lock.json .
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -94,7 +102,13 @@ jobs:
           # No `cmd` binary exists on the runner, so commands that require the live
           # CommandCode catalog are not exercised here; these are the ones that must
           # work standalone.
-          "$CC" --version
+          EXPECTED_VERSION="$(node -p 'require("./node_modules/commandcode-deal-orchestrator/package.json").version')"
+          ACTUAL_VERSION="$("$CC" --version)"
+          printf '%s\n' "$ACTUAL_VERSION"
+          if [[ "$ACTUAL_VERSION" != "$EXPECTED_VERSION" ]]; then
+            printf 'Expected ccroute version %s, got %s\n' "$EXPECTED_VERSION" "$ACTUAL_VERSION" >&2
+            exit 1
+          fi
           "$CC" --help
           "$CC" config validate
           "$CC" config paths
